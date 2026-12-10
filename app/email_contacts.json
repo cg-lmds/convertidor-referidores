@@ -1,0 +1,14 @@
+{
+  "contactos": [
+    {
+      "referidor": "Referidor de Prueba",
+      "responsable": "Astrid Contreras",
+      "email": "acontreras@lamundialdeseguros.com"
+    },
+    {
+      "referidor": "Referidor de prueba 2",
+      "responsable": "Jhoan Sequera",
+      "email": "jsequera@lamundialdeseguros.com"
+    }
+  ]
+}

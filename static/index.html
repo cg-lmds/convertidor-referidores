@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=4" />
 </head>
 <body>
   <div class="app-shell">
@@ -18,14 +18,10 @@
           <div class="brand-logo">XC</div>
           <div>
             <h1>Segmentador de Referidores</h1>
-            <p class="subtitle">Cruce de cartera, conversión a USD y generación de reportes Excel por referidor</p>
+            <p class="subtitle">Cruce de cartera, conversión a USD y gestión de referidores</p>
           </div>
         </div>
         <div class="topbar-actions">
-          <span class="badge badge-ephemeral" title="Los archivos se procesan en memoria y se reemplazan con cada nueva carga">
-            <span class="dot"></span>
-            Sesión temporal en memoria
-          </span>
           <button id="btnClearSession" class="btn btn-ghost hidden" type="button">
             Limpiar datos
           </button>
@@ -33,9 +29,27 @@
       </div>
     </header>
 
+    <!-- Navigation Tabs -->
+    <nav class="tabs-bar" aria-label="Navegación principal">
+      <div class="tabs-inner">
+        <button type="button" class="tab-btn active" data-tab="segmentador" id="tabBtnSegmentador">
+          Segmentador de Referidores
+        </button>
+        <button type="button" class="tab-btn" data-tab="seguimiento" id="tabBtnSeguimiento">
+          Seguimiento de Referidores
+        </button>
+        <button type="button" class="tab-btn" data-tab="correos" id="tabBtnCorreos">
+          Envío de Correos
+        </button>
+      </div>
+    </nav>
+
     <main class="container">
       <!-- Alert / Toast container -->
       <div id="alertBox" class="alert hidden" role="alert"></div>
+
+      <!-- TAB 1: SEGMENTADOR -->
+      <div id="panelSegmentador" class="tab-panel">
 
       <!-- Step 1: Upload & Exchange Rate -->
       <section class="card upload-card">
@@ -229,6 +243,295 @@
           </div>
         </div>
       </section>
+      </div>
+
+      <!-- TAB 2: SEGUIMIENTO DE REFERIDORES -->
+      <div id="panelSeguimiento" class="tab-panel hidden">
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2>Registrar gestión con Referidor</h2>
+              <p class="muted">Completa los campos obligatorios para dejar constancia del seguimiento realizado.</p>
+            </div>
+          </div>
+
+          <form id="seguimientoForm" class="seg-form" novalidate>
+            <div class="form-grid">
+              <!-- Searchable Closed Dropdown for Referidor -->
+              <div class="form-field">
+                <label for="segReferidorTrigger">Referidor *</label>
+                <div class="combo-wrap" id="refComboWrap">
+                  <input type="hidden" id="segReferidor" required />
+                  <button type="button" id="segReferidorTrigger" class="combo-trigger" aria-haspopup="listbox" aria-expanded="false">
+                    <span id="segReferidorDisplay" class="combo-placeholder">Seleccionar referidor...</span>
+                    <span class="combo-caret">▾</span>
+                  </button>
+                  <div class="combo-panel hidden" id="refComboPanel">
+                    <div class="combo-search-wrap">
+                      <input
+                        type="text"
+                        id="refComboSearch"
+                        class="combo-search"
+                        placeholder="Buscar referidor..."
+                        autocomplete="off"
+                      />
+                    </div>
+                    <ul class="combo-list" id="refComboList" role="listbox"></ul>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-field">
+                <label for="segCanal">Canal de contacto *</label>
+                <select id="segCanal" required>
+                  <option value="">Seleccionar canal...</option>
+                  <option value="WHATSAPP">WHATSAPP</option>
+                  <option value="CORREO">CORREO</option>
+                  <option value="LLAMADA">LLAMADA</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="segEstado">Estado / Resultado *</label>
+                <select id="segEstado" required>
+                  <option value="">Seleccionar estado...</option>
+                  <option value="CONTACTADO">CONTACTADO</option>
+                  <option value="REPORTE ENVIADO">REPORTE ENVIADO</option>
+                  <option value="EN SEGUIMIENTO">EN SEGUIMIENTO</option>
+                  <option value="COMPROMISO DE PAGO">COMPROMISO DE PAGO</option>
+                  <option value="SIN RESPUESTA">SIN RESPUESTA</option>
+                  <option value="CERRADO">CERRADO</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="segFechaRespuesta">Fecha y hora de respuesta / compromiso</label>
+                <input type="datetime-local" id="segFechaRespuesta" />
+              </div>
+
+              <div class="form-field">
+                <label for="segCantidadClientes">Cantidad de referidos morosos *</label>
+                <input
+                  type="number"
+                  id="segCantidadClientes"
+                  min="1"
+                  step="1"
+                  placeholder="Ej. 45"
+                  required
+                />
+              </div>
+
+              <div class="form-field">
+                <label for="segPagoMinimo">Monto total mínimo a cancelar (USD) *</label>
+                <input
+                  type="number"
+                  id="segPagoMinimo"
+                  min="0.01"
+                  step="0.01"
+                  placeholder="Ej. 12500.50"
+                  required
+                />
+              </div>
+            </div>
+
+            <div class="form-field" style="margin-top: 14px;">
+              <label for="segObservaciones">Observaciones *</label>
+              <textarea
+                id="segObservaciones"
+                rows="3"
+                placeholder="¿Qué sucedió con este referidor? Detalle de la gestión, respuesta o acuerdos..."
+                required
+              ></textarea>
+            </div>
+
+            <div class="seg-form-footer">
+              <small class="muted">Los registros se guardan estandarizados en mayúsculas con fecha y hora de creación automática (hora Venezuela).</small>
+              <div class="seg-form-actions">
+                <button type="button" id="btnResetSegForm" class="btn btn-outline">Limpiar</button>
+                <button type="submit" id="btnSaveSeguimiento" class="btn btn-primary">
+                  <span class="btn-label">Guardar</span>
+                  <span class="spinner hidden" id="segSpinner"></span>
+                </button>
+              </div>
+            </div>
+          </form>
+        </section>
+
+        <section class="card table-card">
+          <div class="table-toolbar">
+            <div class="search-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input
+                type="text"
+                id="searchSeguimiento"
+                placeholder="Buscar en el historial por referidor, canal, estado u observación..."
+                autocomplete="off"
+              />
+            </div>
+
+            <div class="table-meta-controls">
+              <button type="button" id="btnRefreshSeguimientos" class="btn btn-outline btn-sm">
+                Actualizar historial
+              </button>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="data-table data-table-compact">
+              <thead>
+                <tr>
+                  <th>Fecha Creación</th>
+                  <th>Referidor</th>
+                  <th>Canal</th>
+                  <th>Estado</th>
+                  <th>Fecha / Hora Respuesta</th>
+                  <th class="num">Referidos Morosos</th>
+                  <th class="num">Monto Mínimo (USD)</th>
+                  <th>Observaciones</th>
+                </tr>
+              </thead>
+              <tbody id="seguimientoTbody">
+                <tr>
+                  <td colspan="8" style="text-align:center; padding: 28px; color: var(--text-muted);">
+                    Cargando historial...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- TAB 3: ENVÍO DE CORREOS -->
+      <div id="panelCorreos" class="tab-panel hidden">
+        <!-- Dispatch Controls & Recipients Table -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2>Envío de reportes por correo</h2>
+              <p class="muted">Si un responsable tiene múltiples referidores asociados, se consolida todo en un solo correo y un solo adjunto. Bloqueo automático anti-duplicados el mismo día.</p>
+            </div>
+            <span id="smtpStatusBadge" class="badge badge-neutral">Verificando correo...</span>
+          </div>
+
+          <div class="email-controls-bar">
+            <div class="form-field" style="max-width: 210px;">
+              <label for="emailFechaCorte">Fecha de corte</label>
+              <input type="date" id="emailFechaCorte" />
+            </div>
+
+            <label class="toggle" style="margin-top: 22px;">
+              <input type="checkbox" id="chkEmailDemoData" checked />
+              <span>Usar data de prueba para envío test</span>
+            </label>
+
+            <div class="bulk-actions" style="margin-left: auto; margin-top: 18px;">
+              <button type="button" id="btnRefreshEmails" class="btn btn-outline">Actualizar</button>
+              <button type="button" id="btnSendAllEmails" class="btn btn-primary">
+                <span class="btn-label">Enviar Correos Pendientes</span>
+                <span class="spinner hidden" id="emailBulkSpinner"></span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Grouped Dispatch Table -->
+          <div class="table-responsive" style="margin-top: 16px; border: 1px solid var(--border); border-radius: var(--radius-sm);">
+            <table class="data-table data-table-compact">
+              <thead>
+                <tr>
+                  <th>Referidor(es)</th>
+                  <th>Responsable</th>
+                  <th>Correo</th>
+                  <th class="num">Usuarios Pendientes</th>
+                  <th class="num">Monto Vencido (USD)</th>
+                  <th>Estado Hoy</th>
+                  <th class="actions-col">Acción</th>
+                </tr>
+              </thead>
+              <tbody id="emailDispatchTbody">
+                <tr>
+                  <td colspan="7" style="text-align:center; padding: 24px; color: var(--text-muted);">
+                    Cargando destinatarios...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Contacts Directory (Editable Table) -->
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2>Directorio de Referidores y Responsables</h2>
+              <p class="muted">Tabla precargada de destinatarios. Puedes agregar o actualizar correos aquí mismo.</p>
+            </div>
+          </div>
+
+          <form id="contactForm" class="contact-inline-form">
+            <input type="text" id="contactReferidor" placeholder="Nombre del Referidor" required />
+            <input type="text" id="contactResponsable" placeholder="Nombre del Responsable" required />
+            <input type="email" id="contactEmail" placeholder="correo@empresa.com" required />
+            <button type="submit" class="btn btn-outline">Agregar / Actualizar</button>
+          </form>
+
+          <div class="table-responsive" style="margin-top: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm);">
+            <table class="data-table data-table-compact">
+              <thead>
+                <tr>
+                  <th>Referidor</th>
+                  <th>Responsable</th>
+                  <th>Correo</th>
+                  <th class="actions-col">Acción</th>
+                </tr>
+              </thead>
+              <tbody id="contactsTbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Historical Email Log -->
+        <section class="card table-card">
+          <div class="table-toolbar">
+            <div>
+              <strong style="font-size: 0.95rem;">Historial de Envíos</strong>
+            </div>
+            <div class="table-meta-controls">
+              <button type="button" id="btnRefreshEmailLogs" class="btn btn-outline btn-sm">
+                Actualizar historial
+              </button>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="data-table data-table-compact">
+              <thead>
+                <tr>
+                  <th>Fecha Envío</th>
+                  <th>Corte</th>
+                  <th>Responsable</th>
+                  <th>Correo</th>
+                  <th>Referidores</th>
+                  <th class="num">Usuarios</th>
+                  <th class="num">Monto (USD)</th>
+                  <th>Estado</th>
+                  <th>Detalle</th>
+                </tr>
+              </thead>
+              <tbody id="emailLogsTbody">
+                <tr>
+                  <td colspan="9" style="text-align:center; padding: 24px; color: var(--text-muted);">
+                    Cargando historial de envíos...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
     </main>
   </div>
 
@@ -280,6 +583,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=4"></script>
 </body>
 </html>

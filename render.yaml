@@ -9,3 +9,21 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.7"
+      - key: GOOGLE_CREDENTIALS_JSON
+        sync: false
+      - key: GOOGLE_SHEET_ID
+        value: "1vaAwo19vbNoi-gBpIG8sNpBcsHSnXPlApenRh7iWOfI"
+      - key: GOOGLE_SHEET_WORKSHEET
+        value: "Seguimiento_Referidores"
+      - key: GOOGLE_SHEET_EMAIL_LOG_WORKSHEET
+        value: "Envios_Correos"
+      - key: SMTP_HOST
+        value: "mail.bovem-capital.com"
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_FROM_NAME
+        value: "Info - Bovem Capital"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false

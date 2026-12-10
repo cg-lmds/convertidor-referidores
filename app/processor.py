@@ -236,6 +236,9 @@ def parse_and_merge(
             pmin_usd = round(pmin_bs / tasa, 2)
             dtot_usd = round(dtot_bs / tasa, 2)
 
+            if tipo_venc.lower() == "vigente" and pmin_usd > 0:
+                tipo_venc = "0-30D"
+
             vencimiento_types.add(tipo_venc)
             records.append(
                 {

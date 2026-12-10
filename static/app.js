@@ -13,10 +13,58 @@
     pageSize: 25,
     modalReferidor: null,
     modalRows: [],
+    seguimientos: [],
+    seguimientosLoaded: false,
+    catalogoReferidores: [],
+    emailPreviewItems: [],
+    emailContacts: [],
+    emailsTabLoaded: false,
   };
 
   // DOM elements
   const $ = (id) => document.getElementById(id);
+  const tabBtnSegmentador = $("tabBtnSegmentador");
+  const tabBtnSeguimiento = $("tabBtnSeguimiento");
+  const tabBtnCorreos = $("tabBtnCorreos");
+  const panelSegmentador = $("panelSegmentador");
+  const panelSeguimiento = $("panelSeguimiento");
+  const panelCorreos = $("panelCorreos");
+
+  const smtpStatusBadge = $("smtpStatusBadge");
+  const emailFechaCorte = $("emailFechaCorte");
+  const chkEmailDemoData = $("chkEmailDemoData");
+  const btnRefreshEmails = $("btnRefreshEmails");
+  const btnSendAllEmails = $("btnSendAllEmails");
+  const emailBulkSpinner = $("emailBulkSpinner");
+  const emailDispatchTbody = $("emailDispatchTbody");
+  const contactForm = $("contactForm");
+  const contactReferidor = $("contactReferidor");
+  const contactResponsable = $("contactResponsable");
+  const contactEmail = $("contactEmail");
+  const contactsTbody = $("contactsTbody");
+  const btnRefreshEmailLogs = $("btnRefreshEmailLogs");
+  const emailLogsTbody = $("emailLogsTbody");
+
+  const seguimientoForm = $("seguimientoForm");
+  const refComboWrap = $("refComboWrap");
+  const segReferidor = $("segReferidor");
+  const segReferidorTrigger = $("segReferidorTrigger");
+  const segReferidorDisplay = $("segReferidorDisplay");
+  const refComboPanel = $("refComboPanel");
+  const refComboSearch = $("refComboSearch");
+  const refComboList = $("refComboList");
+  const segCanal = $("segCanal");
+  const segEstado = $("segEstado");
+  const segFechaRespuesta = $("segFechaRespuesta");
+  const segCantidadClientes = $("segCantidadClientes");
+  const segPagoMinimo = $("segPagoMinimo");
+  const segObservaciones = $("segObservaciones");
+  const btnResetSegForm = $("btnResetSegForm");
+  const btnSaveSeguimiento = $("btnSaveSeguimiento");
+  const segSpinner = $("segSpinner");
+  const searchSeguimiento = $("searchSeguimiento");
+  const btnRefreshSeguimientos = $("btnRefreshSeguimientos");
+  const seguimientoTbody = $("seguimientoTbody");
   const alertBox = $("alertBox");
   const uploadForm = $("uploadForm");
   const fileOrigen = $("fileOrigen");
@@ -347,12 +395,14 @@
           <td class="actions-col">
             <div class="row-actions">
               <button type="button" class="btn btn-outline btn-sm btn-preview">Ver</button>
+              <button type="button" class="btn btn-seg btn-sm btn-log-seg">Registrar gestión</button>
               <button type="button" class="btn btn-download btn-sm btn-dl-one">Descargar Excel</button>
             </div>
           </td>
         `;
 
         tr.querySelector(".btn-preview").addEventListener("click", () => openReferidorModal(row.referidor));
+        tr.querySelector(".btn-log-seg").addEventListener("click", () => openSeguimientoForRow(row));
         tr.querySelector(".btn-dl-one").addEventListener("click", () => downloadReferidor(row.referidor));
         referidoresTbody.appendChild(tr);
       });
@@ -549,8 +599,564 @@
     }
   });
 
-  // Initial boot: check if ephemeral data already exists & try fetching BCV rate
+  // ==========================================
+  // TABS & SEGUIMIENTO DE REFERIDORES
+  // ==========================================
+
+  function normalizeTextKey(str) {
+    return String(str || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toUpperCase();
+  }
+
+  function switchTab(tabName) {
+    const isSeg = tabName === "seguimiento";
+    const isMail = tabName === "correos";
+    tabBtnSegmentador.classList.toggle("active", !isSeg && !isMail);
+    tabBtnSeguimiento.classList.toggle("active", isSeg);
+    tabBtnCorreos.classList.toggle("active", isMail);
+
+    panelSegmentador.classList.toggle("hidden", isSeg || isMail);
+    panelSeguimiento.classList.toggle("hidden", !isSeg);
+    panelCorreos.classList.toggle("hidden", !isMail);
+
+    if (isSeg && !state.seguimientosLoaded) {
+      loadSeguimientos();
+    }
+    if (isMail) {
+      loadEmailTab();
+    }
+  }
+
+  tabBtnSegmentador.addEventListener("click", () => switchTab("segmentador"));
+  tabBtnSeguimiento.addEventListener("click", () => switchTab("seguimiento"));
+  tabBtnCorreos.addEventListener("click", () => switchTab("correos"));
+
+  // Searchable Closed Combobox for Referidores
+  function setSelectedReferidor(value) {
+    segReferidor.value = value || "";
+    if (value) {
+      segReferidorDisplay.textContent = value;
+      segReferidorDisplay.className = "combo-selected";
+    } else {
+      segReferidorDisplay.textContent = "Seleccionar referidor...";
+      segReferidorDisplay.className = "combo-placeholder";
+    }
+  }
+
+  function renderComboOptions(filterText = "") {
+    const q = normalizeTextKey(filterText);
+    const matches = state.catalogoReferidores.filter((name) => !q || normalizeTextKey(name).includes(q));
+    refComboList.innerHTML = "";
+
+    if (matches.length === 0) {
+      refComboList.innerHTML = `<li class="combo-empty">No se encontraron referidores.</li>`;
+      return;
+    }
+
+    const currentKey = normalizeTextKey(segReferidor.value);
+    matches.forEach((name) => {
+      const li = document.createElement("li");
+      li.className = "combo-item" + (normalizeTextKey(name) === currentKey ? " active" : "");
+      li.textContent = name;
+      li.setAttribute("role", "option");
+      li.addEventListener("click", () => {
+        setSelectedReferidor(name);
+        closeCombo();
+        // Auto-fill stats if this referidor is in the loaded Excel cut
+        const loadedMatch = state.referidores.find(
+          (r) => normalizeTextKey(r.referidor) === normalizeTextKey(name)
+        );
+        if (loadedMatch) {
+          const morosos = loadedMatch.clientes_vencidos > 0 ? loadedMatch.clientes_vencidos : loadedMatch.total_clientes;
+          if (!segCantidadClientes.value && morosos > 0) segCantidadClientes.value = morosos;
+          if (!segPagoMinimo.value && loadedMatch.pago_minimo_usd > 0) {
+            segPagoMinimo.value = Number(loadedMatch.pago_minimo_usd).toFixed(2);
+          }
+        }
+      });
+      refComboList.appendChild(li);
+    });
+  }
+
+  function openCombo() {
+    refComboPanel.classList.remove("hidden");
+    segReferidorTrigger.classList.add("open");
+    segReferidorTrigger.setAttribute("aria-expanded", "true");
+    refComboSearch.value = "";
+    renderComboOptions("");
+    setTimeout(() => refComboSearch.focus(), 10);
+  }
+
+  function closeCombo() {
+    refComboPanel.classList.add("hidden");
+    segReferidorTrigger.classList.remove("open");
+    segReferidorTrigger.setAttribute("aria-expanded", "false");
+  }
+
+  segReferidorTrigger.addEventListener("click", () => {
+    if (refComboPanel.classList.contains("hidden")) {
+      openCombo();
+    } else {
+      closeCombo();
+    }
+  });
+
+  refComboSearch.addEventListener("input", () => {
+    renderComboOptions(refComboSearch.value);
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!refComboWrap.contains(e.target)) {
+      closeCombo();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !refComboPanel.classList.contains("hidden")) {
+      closeCombo();
+    }
+  });
+
+  function openSeguimientoForRow(row) {
+    const targetKey = normalizeTextKey(row.referidor);
+    const catalogMatch = state.catalogoReferidores.find((name) => normalizeTextKey(name) === targetKey);
+    setSelectedReferidor(catalogMatch || "");
+
+    const morosos = row.clientes_vencidos > 0 ? row.clientes_vencidos : row.total_clientes;
+    segCantidadClientes.value = morosos > 0 ? morosos : "";
+    segPagoMinimo.value = row.pago_minimo_usd > 0 ? Number(row.pago_minimo_usd).toFixed(2) : "";
+
+    switchTab("seguimiento");
+    if (!catalogMatch) {
+      showAlert(
+        `El referidor "${row.referidor}" no coincide exactamente con la lista cerrada; selecciónalo en el desplegable.`,
+        "info"
+      );
+    }
+    segCanal.focus();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function loadCatalogos() {
+    try {
+      const resp = await fetch("/api/seguimiento/catalogos");
+      const data = await resp.json();
+      state.catalogoReferidores = data.referidores || [];
+      renderComboOptions("");
+    } catch {
+      state.catalogoReferidores = [];
+    }
+  }
+
+  function estadoBadgeClass(estado) {
+    const e = normalizeTextKey(estado);
+    if (e.includes("CERRADO") || e.includes("COMPROMISO") || e.includes("ENVIADO")) {
+      return "badge-venc badge-vigente";
+    }
+    if (e.includes("SIN RESPUESTA")) {
+      return "badge-venc badge-mora";
+    }
+    return "badge-venc badge-mora-mid";
+  }
+
+  function renderSeguimientosTable() {
+    const q = normalizeTextKey(searchSeguimiento.value);
+    const filtered = state.seguimientos.filter((r) => {
+      if (!q) return true;
+      return (
+        normalizeTextKey(r.referidor).includes(q) ||
+        normalizeTextKey(r.canal).includes(q) ||
+        normalizeTextKey(r.estado).includes(q) ||
+        normalizeTextKey(r.observaciones).includes(q)
+      );
+    });
+
+    seguimientoTbody.innerHTML = "";
+    if (filtered.length === 0) {
+      seguimientoTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding: 28px; color: var(--text-muted);">No hay registros de seguimiento para mostrar.</td></tr>`;
+      return;
+    }
+
+    filtered.forEach((r) => {
+      const tr = document.createElement("tr");
+      const cliStr =
+        r.cantidadReferidosMorosos !== null && r.cantidadReferidosMorosos !== ""
+          ? fmtInt(r.cantidadReferidosMorosos)
+          : "—";
+      const montoStr =
+        r.montoMinimoUsd !== null && r.montoMinimoUsd !== "" ? fmtUSD(r.montoMinimoUsd) : "—";
+      tr.innerHTML = `
+        <td style="white-space:nowrap;">${escapeHtml(r.fechaCreacion || "—")}</td>
+        <td class="ref-name">${escapeHtml(r.referidor || "—")}</td>
+        <td>${escapeHtml(r.canal || "—")}</td>
+        <td><span class="${estadoBadgeClass(r.estado)}">${escapeHtml(r.estado || "—")}</span></td>
+        <td style="white-space:nowrap;">${escapeHtml(r.fechaRespuesta || "—")}</td>
+        <td class="num">${cliStr}</td>
+        <td class="num"><strong>${montoStr}</strong></td>
+        <td class="obs-cell">${escapeHtml(r.observaciones || "—")}</td>
+      `;
+      seguimientoTbody.appendChild(tr);
+    });
+  }
+
+  async function loadSeguimientos() {
+    seguimientoTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding: 28px; color: var(--text-muted);">Cargando historial...</td></tr>`;
+    try {
+      const resp = await fetch("/api/seguimiento");
+      const data = await resp.json();
+      if (!resp.ok) {
+        seguimientoTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding: 28px; color: var(--text-muted);">${escapeHtml(
+          data.detail || "No se pudo cargar el historial."
+        )}</td></tr>`;
+        return;
+      }
+      state.seguimientos = data.registros || [];
+      state.seguimientosLoaded = true;
+      renderSeguimientosTable();
+    } catch {
+      seguimientoTbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding: 28px; color: var(--text-muted);">Error de conexión al cargar el historial.</td></tr>`;
+    }
+  }
+
+  searchSeguimiento.addEventListener("input", renderSeguimientosTable);
+  btnRefreshSeguimientos.addEventListener("click", loadSeguimientos);
+
+  btnResetSegForm.addEventListener("click", () => {
+    seguimientoForm.reset();
+    setSelectedReferidor("");
+  });
+
+  seguimientoForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    hideAlert();
+
+    const referidorVal = segReferidor.value.trim();
+    const canalVal = segCanal.value.trim();
+    const estadoVal = segEstado.value.trim();
+    const cantidadVal = parseInt(segCantidadClientes.value, 10);
+    const montoVal = parseFloat(segPagoMinimo.value);
+    const obsVal = segObservaciones.value.trim();
+
+    if (!referidorVal) {
+      showAlert("Debes seleccionar un referidor de la lista.", "error");
+      openCombo();
+      return;
+    }
+    if (!canalVal) {
+      showAlert("Debes seleccionar un canal de contacto.", "error");
+      segCanal.focus();
+      return;
+    }
+    if (!estadoVal) {
+      showAlert("Debes seleccionar un estado / resultado.", "error");
+      segEstado.focus();
+      return;
+    }
+    if (isNaN(cantidadVal) || cantidadVal <= 0) {
+      showAlert("La cantidad de referidos morosos es obligatoria y debe ser mayor a 0.", "error");
+      segCantidadClientes.focus();
+      return;
+    }
+    if (isNaN(montoVal) || montoVal <= 0) {
+      showAlert("El monto total mínimo a cancelar (USD) es obligatorio y debe ser mayor a 0.", "error");
+      segPagoMinimo.focus();
+      return;
+    }
+    if (!obsVal) {
+      showAlert("Las observaciones son obligatorias.", "error");
+      segObservaciones.focus();
+      return;
+    }
+
+    const payload = {
+      referidor: referidorVal.toUpperCase(),
+      canal: canalVal.toUpperCase(),
+      estado: estadoVal.toUpperCase(),
+      fecha_respuesta: segFechaRespuesta.value || "",
+      cantidad_referidos_morosos: cantidadVal,
+      monto_minimo_usd: Number(montoVal.toFixed(2)),
+      observaciones: obsVal.toUpperCase(),
+    };
+
+    btnSaveSeguimiento.disabled = true;
+    segSpinner.classList.remove("hidden");
+
+    try {
+      const resp = await fetch("/api/seguimiento", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.detail || "No se pudo guardar el registro.");
+      }
+
+      showAlert(`Registro de "${payload.referidor}" guardado exitosamente.`, "success");
+      seguimientoForm.reset();
+      setSelectedReferidor("");
+
+      if (data.registro) {
+        state.seguimientos.unshift(data.registro);
+        state.seguimientosLoaded = true;
+        renderSeguimientosTable();
+      } else {
+        loadSeguimientos();
+      }
+    } catch (err) {
+      showAlert(err.message || "Error al guardar el registro.", "error");
+    } finally {
+      btnSaveSeguimiento.disabled = false;
+      segSpinner.classList.add("hidden");
+    }
+  });
+
+  // ==========================================
+  // ENVÍO DE CORREOS POR OUTLOOK
+  // ==========================================
+
+  function initDefaultFechaCorte() {
+    if (!emailFechaCorte.value) {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, "0");
+      const dd = String(now.getDate()).padStart(2, "0");
+      emailFechaCorte.value = `${yyyy}-${mm}-${dd}`;
+    }
+  }
+
+  async function loadEmailTab() {
+    initDefaultFechaCorte();
+    await Promise.all([loadEmailContacts(), loadEmailPreview(), loadEmailLogs()]);
+    state.emailsTabLoaded = true;
+  }
+
+  async function loadEmailContacts() {
+    try {
+      const resp = await fetch("/api/emails/contacts");
+      const data = await resp.json();
+      state.emailContacts = data.contacts || [];
+      if (data.smtp_configured) {
+        smtpStatusBadge.textContent = `SMTP activo: ${data.smtp_user}`;
+        smtpStatusBadge.className = "badge badge-connected";
+      } else {
+        smtpStatusBadge.textContent = "Configurar SMTP_USER / SMTP_PASSWORD en Render";
+        smtpStatusBadge.className = "badge badge-disconnected";
+      }
+      renderContactsTable();
+    } catch {
+      smtpStatusBadge.textContent = "Error verificando correo";
+      smtpStatusBadge.className = "badge badge-disconnected";
+    }
+  }
+
+  function renderContactsTable() {
+    contactsTbody.innerHTML = "";
+    if (!state.emailContacts.length) {
+      contactsTbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding: 20px; color: var(--text-muted);">No hay destinatarios configurados.</td></tr>`;
+      return;
+    }
+    state.emailContacts.forEach((c) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td class="ref-name">${escapeHtml(c.referidor)}</td>
+        <td>${escapeHtml(c.responsable)}</td>
+        <td><code>${escapeHtml(c.email)}</code></td>
+        <td class="actions-col">
+          <button type="button" class="btn btn-danger-soft btn-sm btn-del-contact">Eliminar</button>
+        </td>
+      `;
+      tr.querySelector(".btn-del-contact").addEventListener("click", async () => {
+        try {
+          const resp = await fetch(`/api/emails/contacts?referidor=${encodeURIComponent(c.referidor)}`, {
+            method: "DELETE",
+          });
+          if (resp.ok) {
+            await Promise.all([loadEmailContacts(), loadEmailPreview()]);
+          }
+        } catch {
+          showAlert("No se pudo eliminar el contacto.", "error");
+        }
+      });
+      contactsTbody.appendChild(tr);
+    });
+  }
+
+  contactForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    hideAlert();
+    const payload = {
+      referidor: contactReferidor.value.trim(),
+      responsable: contactResponsable.value.trim(),
+      email: contactEmail.value.trim(),
+    };
+    if (!payload.referidor || !payload.responsable || !payload.email) {
+      showAlert("Completa Referidor, Responsable y Correo.", "error");
+      return;
+    }
+    try {
+      const resp = await fetch("/api/emails/contacts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.detail || "No se pudo guardar el contacto.");
+      contactForm.reset();
+      showAlert(`Contacto "${payload.referidor}" guardado.`, "success");
+      await Promise.all([loadEmailContacts(), loadEmailPreview()]);
+    } catch (err) {
+      showAlert(err.message, "error");
+    }
+  });
+
+  async function loadEmailPreview() {
+    emailDispatchTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding: 24px; color: var(--text-muted);">Cargando destinatarios...</td></tr>`;
+    try {
+      const useDemo = chkEmailDemoData.checked ? "true" : "false";
+      const resp = await fetch(`/api/emails/preview?use_demo_data=${useDemo}`);
+      const data = await resp.json();
+      state.emailPreviewItems = data.items || [];
+      renderEmailDispatchTable();
+    } catch {
+      emailDispatchTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding: 24px; color: var(--text-muted);">Error cargando destinatarios.</td></tr>`;
+    }
+  }
+
+  function renderEmailDispatchTable() {
+    emailDispatchTbody.innerHTML = "";
+    if (!state.emailPreviewItems.length) {
+      emailDispatchTbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding: 24px; color: var(--text-muted);">No hay destinatarios en el directorio.</td></tr>`;
+      return;
+    }
+
+    state.emailPreviewItems.forEach((item) => {
+      const tr = document.createElement("tr");
+      let statusBadge = `<span class="badge-venc badge-mora-mid">PENDIENTE</span>`;
+      if (item.enviado_hoy) {
+        statusBadge = `<span class="badge-venc badge-vigente">YA ENVIADO HOY</span>`;
+      } else if (item.cantidad_usuarios === 0) {
+        statusBadge = `<span class="badge-venc badge-neutral">SIN SALDO</span>`;
+      }
+
+      tr.innerHTML = `
+        <td class="ref-name">${escapeHtml((item.referidores || []).join(", "))}</td>
+        <td>${escapeHtml(item.responsable)}</td>
+        <td><code>${escapeHtml(item.email)}</code></td>
+        <td class="num">${fmtInt(item.cantidad_usuarios)}</td>
+        <td class="num"><strong>${fmtUSD(item.monto_total_usd)}</strong></td>
+        <td>${statusBadge}</td>
+        <td class="actions-col">
+          <button type="button" class="btn btn-primary btn-sm btn-send-one" ${item.puede_enviar ? "" : "disabled"}>
+            ${item.enviado_hoy ? "Enviado" : "Enviar"}
+          </button>
+        </td>
+      `;
+
+      tr.querySelector(".btn-send-one").addEventListener("click", () => sendEmails([item.email]));
+      emailDispatchTbody.appendChild(tr);
+    });
+  }
+
+  async function sendEmails(targetEmails = null) {
+    hideAlert();
+    initDefaultFechaCorte();
+    const fechaCorte = emailFechaCorte.value;
+    if (!fechaCorte) {
+      showAlert("Selecciona la fecha de corte antes de enviar.", "error");
+      return;
+    }
+
+    btnSendAllEmails.disabled = true;
+    emailBulkSpinner.classList.remove("hidden");
+
+    try {
+      const resp = await fetch("/api/emails/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fecha_corte: fechaCorte,
+          target_emails: targetEmails,
+          use_demo_data: chkEmailDemoData.checked,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.detail || "Error al enviar correos.");
+
+      const results = data.results || [];
+      const sentCount = results.filter((r) => r.status === "ENVIADO").length;
+      const errItems = results.filter((r) => r.status === "ERROR");
+      const skipCount = results.filter((r) => r.status === "OMITIDO").length;
+
+      if (errItems.length > 0) {
+        showAlert(
+          `Enviados: ${sentCount} · Omitidos: ${skipCount} · Errores: ${errItems.length} (${errItems[0].detail})`,
+          "error"
+        );
+      } else {
+        showAlert(`Proceso completado: ${sentCount} correo(s) enviado(s), ${skipCount} omitido(s).`, "success");
+      }
+
+      await Promise.all([loadEmailPreview(), loadEmailLogs()]);
+    } catch (err) {
+      showAlert(err.message || "Error al enviar correos.", "error");
+    } finally {
+      btnSendAllEmails.disabled = false;
+      emailBulkSpinner.classList.add("hidden");
+    }
+  }
+
+  btnSendAllEmails.addEventListener("click", () => sendEmails(null));
+  btnRefreshEmails.addEventListener("click", loadEmailTab);
+  chkEmailDemoData.addEventListener("change", loadEmailPreview);
+
+  async function loadEmailLogs() {
+    emailLogsTbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding: 24px; color: var(--text-muted);">Cargando historial de envíos...</td></tr>`;
+    try {
+      const resp = await fetch("/api/emails/logs");
+      const data = await resp.json();
+      if (!resp.ok) {
+        emailLogsTbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding: 24px; color: var(--text-muted);">${escapeHtml(
+          data.detail || "No se pudo cargar el historial."
+        )}</td></tr>`;
+        return;
+      }
+      const logs = data.logs || [];
+      if (!logs.length) {
+        emailLogsTbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding: 24px; color: var(--text-muted);">Aún no hay correos enviados registrados.</td></tr>`;
+        return;
+      }
+      emailLogsTbody.innerHTML = "";
+      logs.forEach((l) => {
+        const badgeCls = l.estadoEnvio === "ENVIADO" ? "badge-venc badge-vigente" : "badge-venc badge-mora";
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td style="white-space:nowrap;">${escapeHtml(l.fechaEnvio)}</td>
+          <td style="white-space:nowrap;">${escapeHtml(l.fechaCorte)}</td>
+          <td class="ref-name">${escapeHtml(l.responsable)}</td>
+          <td><code>${escapeHtml(l.email)}</code></td>
+          <td>${escapeHtml(l.referidores)}</td>
+          <td class="num">${fmtInt(l.cantidadUsuarios)}</td>
+          <td class="num"><strong>${fmtUSD(l.montoTotalUsd)}</strong></td>
+          <td><span class="${badgeCls}">${escapeHtml(l.estadoEnvio)}</span></td>
+          <td class="obs-cell">${escapeHtml(l.detalle || "—")}</td>
+        `;
+        emailLogsTbody.appendChild(tr);
+      });
+    } catch {
+      emailLogsTbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding: 24px; color: var(--text-muted);">Error al consultar el historial de envíos.</td></tr>`;
+    }
+  }
+
+  btnRefreshEmailLogs.addEventListener("click", loadEmailLogs);
+
+  // Initial boot: load catalogos, check if ephemeral data already exists & try fetching BCV rate
   (async function init() {
+    loadCatalogos();
     try {
       const resp = await fetch("/api/status");
       const status = await resp.json();
